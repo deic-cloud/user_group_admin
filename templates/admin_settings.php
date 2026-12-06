@@ -1,5 +1,5 @@
 <?php /** @var array $_ */ ?>
-<div id="user-group-admin-settings">
+<div id="user-group-admin-settings" class="section">
 	<h2><?php p($l->t('Group invitation settings')) ?></h2>
 	<form id="uga-admin-form">
 		<p>
