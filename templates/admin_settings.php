@@ -43,6 +43,23 @@
 			</tbody>
 		</table>
 	<?php endif ?>
+
+	<h2 class="uga-admin-externals-h"><?php p($l->t('Delete a group')) ?></h2>
+	<p class="settings-hint">
+		<?php p($l->t('Owners delete their groups on the Groups page. Here an administrator can delete any group, e.g. one whose owner has left. Deleting a group also deletes its members\' grant folders and everything in them.')) ?>
+	</p>
+	<p class="uga-delete-row">
+		<label for="uga-delete-gid"><?php p($l->t('Group')) ?></label>
+		<input type="text" id="uga-delete-gid" list="uga-delete-groups" autocomplete="off" size="40">
+		<datalist id="uga-delete-groups">
+			<?php foreach ($_['groups'] as $g): ?>
+				<option value="<?php p($g['gid']) ?>"><?php p(($g['owner'] !== '' ? $g['owner'] : $l->t('no owner')) . ' · ' . $l->n('%n member', '%n members', $g['members'])) ?></option>
+			<?php endforeach ?>
+		</datalist>
+		<button type="button" id="uga-delete-btn" class="uga-admin-danger" disabled><?php p($l->t('Delete group')) ?></button>
+	</p>
+	<p id="uga-delete-info" class="settings-hint"></p>
+	<script type="application/json" id="uga-delete-data"><?php print_unescaped(json_encode($_['groups'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)) ?></script>
 </div>
 
 <style>
@@ -51,4 +68,8 @@
 #user-group-admin-settings .uga-admin-externals th { font-weight: bold; }
 #user-group-admin-settings .uga-admin-externals td,
 #user-group-admin-settings .uga-admin-externals th { padding: 4px 12px 4px 0; text-align: left; }
+#user-group-admin-settings .uga-admin-danger:not(:disabled) { background-color: #c9302c; border-color: #c9302c; color: #fff; }
+#user-group-admin-settings .uga-delete-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#user-group-admin-settings #uga-delete-gid { width: 360px; max-width: 100%; }
+#user-group-admin-settings #uga-delete-info { min-height: 1.5em; margin-top: 8px; }
 </style>

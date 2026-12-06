@@ -24,8 +24,37 @@ class AdminSettings implements ISettings {
 			'invitation_subject' => $this->config->getAppValue('user_group_admin', 'invitation_subject', 'Group invitation'),
 			'invitation_sender'  => $this->config->getAppValue('user_group_admin', 'invitation_sender', ''),
 			'externals'          => $this->externalCollaborators(),
+			'groups'             => $this->allGroups(),
 		];
+		\OCP\Util::addScript('user_group_admin', 'admin-settings');
 		return new TemplateResponse('user_group_admin', 'admin_settings', $params, '');
+	}
+
+	/**
+	 * Every group with its owner, accepted members and whether it grants storage - for
+	 * "Delete a group" (an administrator may delete any group; owners delete theirs on
+	 * the Groups page).
+	 * @return list<array{gid:string,owner:string,members:int,grant:bool}>
+	 */
+	private function allGroups(): array {
+		$members = [];
+		foreach ($this->memberMapper->findAll() as $m) {
+			if ($m->getStatus() === \OCA\UserGroupAdmin\Db\GroupMember::STATUS_ACCEPTED) {
+				$members[$m->getGid()] = ($members[$m->getGid()] ?? 0) + 1;
+			}
+		}
+		$out = [];
+		foreach ($this->groupMapper->findAll() as $g) {
+			$owner = $g->getOwner();
+			$out[] = [
+				'gid'     => $g->getGid(),
+				'owner'   => $owner === \OCA\UserGroupAdmin\Db\Group::HIDDEN_OWNER ? '' : $owner,
+				'members' => $members[$g->getGid()] ?? 0,
+				'grant'   => trim((string)$g->getStorageGrant()) !== '' && trim((string)$g->getStorageGrant()) !== '0',
+			];
+		}
+		usort($out, fn ($a, $b) => strcasecmp($a['gid'], $b['gid']));
+		return $out;
 	}
 
 	/**
