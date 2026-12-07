@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace OCA\UserGroupAdmin\Service;
 
 use OCA\UserGroupAdmin\Db\GroupMapper;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\Events\InvalidateMountCacheEvent;
 use OCP\Files\IRootFolder;
+use OCP\IDBConnection;
 use OCP\IConfig;
 use OCP\IUserManager;
 use OCP\Share\IManager as IShareManager;
@@ -44,6 +48,8 @@ class GrantFolderManager {
 		private IShareManager     $shareManager,
 		private IUserManager      $userManager,
 		private LoggerInterface   $logger,
+		private IDBConnection     $db,
+		private IEventDispatcher  $dispatcher,
 	) {}
 
 	public function ensureGrantFolders(string $uid): void {
@@ -173,35 +179,65 @@ class GrantFolderManager {
 			}
 		}
 
+		if ($ownerLocal) {
+			$this->insertLocalOwnerShare($memberUid, $gid, $owner, (int)$node->getId());
+			return;
+		}
+
+		if ($masterHost === '') {
+			return; // standalone install without sharding — same-node only
+		}
 		try {
 			$share = $this->shareManager->newShare();
 			$share->setNode($node)
 				->setSharedBy($memberUid)
-				->setPermissions(\OCP\Constants::PERMISSION_READ);
-			if ($ownerLocal) {
-				$share->setShareType(IShare::TYPE_USER)->setSharedWith($owner);
-			} else {
-				if ($masterHost === '') {
-					return; // standalone install without sharding — same-node only
-				}
-				$share->setShareType(IShare::TYPE_REMOTE)->setSharedWith($remoteWith);
-			}
-			$created = $this->shareManager->createShare($share);
-
-			if ($ownerLocal) {
-				// Park the owner's mount at the hidden sponsored target so a large
-				// group doesn't flood "All files". (Federated mirrors get their
-				// mountpoint from the recipient silo's ShareSyncService.)
-				try {
-					$created->setTarget(self::SPONSORED_PREFIX . $gid . '~' . $memberUid);
-					$this->shareManager->moveShare($created, $owner);
-				} catch (\Throwable $e) {
-					$this->logger->warning("user_group_admin: could not park sponsored mount for {$gid}/{$memberUid}: " . $e->getMessage());
-				}
-			}
-			$this->logger->info("user_group_admin: created sponsored-folder system share {$gid}/{$memberUid} → {$owner}" . ($ownerLocal ? '' : ' (federated)'));
+				->setPermissions(\OCP\Constants::PERMISSION_READ)
+				->setShareType(IShare::TYPE_REMOTE)
+				->setSharedWith($remoteWith);
+			// Federated: Activity does not record it, and the owner's node parks the
+			// mirror at the hidden target without a notice (ShareSyncService).
+			$this->shareManager->createShare($share);
+			$this->logger->info("user_group_admin: created sponsored-folder system share {$gid}/{$memberUid} → {$owner} (federated)");
 		} catch (\Throwable $e) {
 			$this->logger->warning("user_group_admin: sponsored system share {$gid}/{$memberUid} failed: " . $e->getMessage());
+		}
+	}
+
+	/**
+	 * The member→owner system share when both are on this node: written directly, at
+	 * the hidden sponsored target, not through the share manager - its "share created"
+	 * event makes the Activity app log (and mail) "X shared <group> with you" to the
+	 * owner and "You shared ..." to the member, for every member of the group. This is
+	 * plumbing, not a person sharing something (as on the federated path).
+	 */
+	private function insertLocalOwnerShare(string $memberUid, string $gid, string $owner, int $fileId): void {
+		try {
+			$qb = $this->db->getQueryBuilder();
+			$qb->insert('share')->values([
+				'share_type'    => $qb->createNamedParameter(IShare::TYPE_USER, IQueryBuilder::PARAM_INT),
+				'share_with'    => $qb->createNamedParameter($owner),
+				'uid_owner'     => $qb->createNamedParameter($memberUid),
+				'uid_initiator' => $qb->createNamedParameter($memberUid),
+				'item_type'     => $qb->createNamedParameter('folder'),
+				'item_source'   => $qb->createNamedParameter((string)$fileId),
+				'file_source'   => $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT),
+				'file_target'   => $qb->createNamedParameter(self::SPONSORED_PREFIX . $gid . '~' . $memberUid),
+				'permissions'   => $qb->createNamedParameter(\OCP\Constants::PERMISSION_READ, IQueryBuilder::PARAM_INT),
+				'stime'         => $qb->createNamedParameter(time(), IQueryBuilder::PARAM_INT),
+				'accepted'      => $qb->createNamedParameter(IShare::STATUS_ACCEPTED, IQueryBuilder::PARAM_INT),
+				'mail_send'     => $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT),
+			])->executeStatement();
+			$this->invalidateMounts($owner);
+			$this->logger->info("user_group_admin: created sponsored-folder system share {$gid}/{$memberUid} → {$owner}");
+		} catch (\Throwable $e) {
+			$this->logger->warning("user_group_admin: sponsored system share {$gid}/{$memberUid} failed: " . $e->getMessage());
+		}
+	}
+
+	private function invalidateMounts(string $uid): void {
+		$user = $this->userManager->get($uid);
+		if ($user !== null) {
+			$this->dispatcher->dispatchTyped(new InvalidateMountCacheEvent($user));
 		}
 	}
 
@@ -217,7 +253,12 @@ class GrantFolderManager {
 			try {
 				foreach ($this->shareManager->getSharesBy($memberUid, $type, $node, false, -1, 0) as $existing) {
 					$with = (string)$existing->getSharedWith();
-					if ($with === $owner || $with === $owner . '@' . $masterHost) {
+					if ($type === IShare::TYPE_USER && $with === $owner) {
+						// Directly, like its creation: no "unshared" activity for plumbing.
+						$qb = $this->db->getQueryBuilder();
+						$qb->delete('share')->where($qb->expr()->eq('id', $qb->createNamedParameter((int)$existing->getId(), IQueryBuilder::PARAM_INT)))->executeStatement();
+						$this->invalidateMounts($owner);
+					} elseif ($with === $owner . '@' . $masterHost) {
 						$this->shareManager->deleteShare($existing);
 					}
 				}
