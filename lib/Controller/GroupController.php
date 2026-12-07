@@ -132,6 +132,15 @@ class GroupController extends OCSController {
 
 	// ── Members ───────────────────────────────────────────────────────────────
 
+	/** Administrators only (no NoAdminRequired): a member's own grant-folder size ('' removes it). */
+	public function setGrantException(string $gid, string $uid, string $size = ''): DataResponse {
+		try {
+			return $this->ok($this->groupService->setGrantException($gid, $uid, $size)->toArray());
+		} catch (\RuntimeException $e) {
+			return $this->err($e->getMessage());
+		}
+	}
+
 	#[NoAdminRequired]
 	public function listMembers(string $gid): DataResponse {
 		$members = $this->groupService->listMembers($gid);
