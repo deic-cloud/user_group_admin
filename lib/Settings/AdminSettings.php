@@ -25,7 +25,6 @@ class AdminSettings implements ISettings {
 			'invitation_sender'  => $this->config->getAppValue('user_group_admin', 'invitation_sender', ''),
 			'externals'          => $this->externalCollaborators(),
 			'groups'             => $this->allGroups(),
-			'grant_exceptions'   => \OCP\Server::get(\OCA\UserGroupAdmin\Service\GroupService::class)->listGrantExceptions(),
 		];
 		\OCP\Util::addScript('user_group_admin', 'admin-settings');
 		return new TemplateResponse('user_group_admin', 'admin_settings', $params, '');

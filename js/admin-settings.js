@@ -77,62 +77,9 @@
 		})
 	}
 
-	// Grant exceptions: a member's own grant-folder size (PUT .../members/{uid}/grant, admins only).
-	function initGrantExceptions() {
-		const gid = document.getElementById('uga-ge-gid')
-		const uid = document.getElementById('uga-ge-uid')
-		const size = document.getElementById('uga-ge-size')
-		const set = document.getElementById('uga-ge-set')
-		const info = document.getElementById('uga-ge-info')
-		if (!gid || !uid || !size || !set || !info) {
-			return
-		}
-		async function save(g, u, sz) {
-			const url = window.OC.linkToOCS('apps/user_group_admin/api/v1/groups', 2)
-				+ encodeURIComponent(g) + '/members/' + encodeURIComponent(u) + '/grant?format=json'
-			const res = await fetch(url, {
-				method: 'PUT',
-				credentials: 'same-origin',
-				headers: { requesttoken: window.OC.requestToken, 'OCS-APIRequest': 'true', Accept: 'application/json', 'Content-Type': 'application/json' },
-				body: JSON.stringify({ size: sz }),
-			})
-			const body = await res.json().catch(() => null)
-			if (!(res.ok && body?.ocs?.meta?.status === 'ok')) {
-				throw new Error(body?.ocs?.data?.message || body?.ocs?.meta?.message || ('HTTP ' + res.status))
-			}
-		}
-		set.addEventListener('click', async () => {
-			if (!gid.value.trim() || !uid.value.trim() || !size.value.trim()) {
-				info.textContent = t('Give group, member and size.')
-				return
-			}
-			set.disabled = true
-			try {
-				await save(gid.value.trim(), uid.value.trim(), size.value.trim())
-				window.location.reload()
-			} catch (e) {
-				info.textContent = t('Could not set it: {error}', { error: e.message })
-				set.disabled = false
-			}
-		})
-		document.querySelectorAll('.uga-ge-remove').forEach((btn) => {
-			btn.addEventListener('click', async () => {
-				btn.disabled = true
-				try {
-					await save(btn.dataset.gid, btn.dataset.uid, '')
-					window.location.reload()
-				} catch (e) {
-					info.textContent = t('Could not remove it: {error}', { error: e.message })
-					btn.disabled = false
-				}
-			})
-		})
-	}
-
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', () => { init(); initGrantExceptions() })
+		document.addEventListener('DOMContentLoaded', init)
 	} else {
 		init()
-		initGrantExceptions()
 	}
 })()

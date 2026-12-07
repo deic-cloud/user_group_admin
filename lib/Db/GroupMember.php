@@ -22,8 +22,6 @@ use OCP\AppFramework\Db\Entity;
  * @method void   setInvitationEmail(string $email)
  * @method int    getStorageUsed()
  * @method void   setStorageUsed(int $bytes)
- * @method string|null getGrantOverride()
- * @method void   setGrantOverride(?string $size)
  */
 class GroupMember extends Entity {
 	/** Owner has invited; waiting for member to accept. */
@@ -45,8 +43,6 @@ class GroupMember extends Entity {
 	protected string $declineToken    = '';
 	protected string $invitationEmail = '';
 	protected int    $storageUsed     = 0;
-	/** Per-member grant-folder size set by an administrator ('' or null = the group's). */
-	protected ?string $grantOverride  = '';
 
 	public function __construct() {
 		$this->addType('status',      'integer');
@@ -61,7 +57,6 @@ class GroupMember extends Entity {
 			'status'           => $this->status,
 			'invitation_email' => $this->invitationEmail,
 			'storage_used'     => $this->storageUsed,
-			'grant_override'   => (string)$this->grantOverride,
 		];
 	}
 

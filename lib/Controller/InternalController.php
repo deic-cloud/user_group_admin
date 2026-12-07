@@ -386,10 +386,6 @@ class InternalController extends Controller {
 		$m->setStorageUsed((int)($data['storage_used'] ?? 0));
 		$m->setAcceptToken($data['accept_token'] ?? '');
 		$m->setDeclineToken($data['decline_token'] ?? '');
-		// Only when sent: a peer that predates per-member sizes must not clear one.
-		if (array_key_exists('grant_override', $data)) {
-			$m->setGrantOverride((string)$data['grant_override']);
-		}
 
 		if ($m->getId() === null) {
 			$this->memberMapper->insert($m);

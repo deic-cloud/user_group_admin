@@ -91,8 +91,7 @@ class GrantQuotaWrapper extends Wrapper {
 		$thisUsed = $this->grantUsedBytes($gid); // live, this member's own folder
 		$limits   = [];
 
-		// The member's own size if an administrator set one, else the group's.
-		$perMember = $this->parseBytes($this->memberOverride($gid) ?: $group->getStorageGrant());
+		$perMember = $this->parseBytes($group->getStorageGrant());
 		if ($perMember > 0) {
 			$limits[] = max(0.0, (float)($perMember - $thisUsed));
 		}
@@ -144,14 +143,6 @@ class GrantQuotaWrapper extends Wrapper {
 			}
 		}
 		return self::$memberGrantCache[$this->uid];
-	}
-
-	private function memberOverride(string $gid): string {
-		try {
-			return trim((string)$this->memberMapper->findByGidUid($gid, $this->uid)->getGrantOverride());
-		} catch (\Throwable) {
-			return '';
-		}
 	}
 
 	private function parseBytes(string $quota): int {

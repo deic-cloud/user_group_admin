@@ -169,17 +169,7 @@ function uga_parse_bytes(string $quota): int {
 	};
 }
 
-// The member's own size if an administrator set one (grant exception), else the group's.
-$memberSize = '';
-if (!$isOwner) {
-	try {
-		$memberSize = trim((string)\OCP\Server::get(\OCA\UserGroupAdmin\Db\GroupMemberMapper::class)
-			->findByGidUid($gid, $uid)->getGrantOverride());
-	} catch (\Throwable) {
-		$memberSize = '';
-	}
-}
-$perMemberBytes = uga_parse_bytes($memberSize !== '' ? $memberSize : $group->getStorageGrant());
+$perMemberBytes = uga_parse_bytes($group->getStorageGrant());
 $totalBytes     = uga_parse_bytes($group->getStorageGrantTotal());
 
 // ── Ensure the grant folder exists for member ─────────────────────────────────

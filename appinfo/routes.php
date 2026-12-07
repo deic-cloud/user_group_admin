@@ -47,7 +47,6 @@ return [
 		['name' => 'group#removeMember',     'url' => '/api/v1/groups/{gid}/members/{uid}',    'verb' => 'DELETE'],
 		['name' => 'group#listMembersPlain', 'url' => '/api/v1/groups/{gid}/members/plain',    'verb' => 'GET'],
 		['name' => 'group#isMember',         'url' => '/api/v1/groups/{gid}/members/{uid}',    'verb' => 'GET'],
-		['name' => 'group#setGrantException', 'url' => '/api/v1/groups/{gid}/members/{uid}/grant', 'verb' => 'PUT'],
 		['name' => 'group#disableMember',    'url' => '/api/v1/groups/{gid}/members/{uid}/disable', 'verb' => 'POST'],
 		['name' => 'group#enableMember',     'url' => '/api/v1/groups/{gid}/members/{uid}/enable',  'verb' => 'POST'],
 

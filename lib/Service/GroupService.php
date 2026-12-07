@@ -160,51 +160,6 @@ class GroupService {
 	}
 
 	/** @throws \RuntimeException if not found or caller is not owner */
-	/**
-	 * Grant exceptions: a member's own grant-folder size, set by an administrator, used
-	 * instead of the group's (e.g. a migrated member whose data exceeds it). '' removes
-	 * it. The member row is copied to every node (the grant quota is checked on the
-	 * member's home node).
-	 */
-	public function setGrantException(string $gid, string $uid, string $size): GroupMember {
-		$group = $this->getGroup($gid);
-		if (trim((string)$group->getStorageGrant()) === '') {
-			throw new \RuntimeException('This group grants no storage');
-		}
-		$size = trim($size);
-		if ($size !== '' && !preg_match('/^\d+(\.\d+)?\s*(B|KB|MB|GB|TB|PB)$/i', $size)) {
-			throw new \RuntimeException('Give the size like "200 GB" or "1 TB"');
-		}
-		try {
-			$member = $this->memberMapper->findByGidUid($gid, $uid);
-		} catch (\OCP\AppFramework\Db\DoesNotExistException) {
-			throw new \RuntimeException("{$uid} is not a member of {$gid}");
-		}
-		$member->setGrantOverride($size);
-		$this->memberMapper->update($member);
-		$this->syncService->pushMemberToAllSilos($member);
-		return $member;
-	}
-
-	/** @return list<array{gid:string,uid:string,size:string,group_size:string,used:int}> */
-	public function listGrantExceptions(): array {
-		$out = [];
-		foreach ($this->memberMapper->findAll() as $m) {
-			$o = trim((string)$m->getGrantOverride());
-			if ($o === '') {
-				continue;
-			}
-			try {
-				$groupSize = (string)$this->groupMapper->findByGid($m->getGid())->getStorageGrant();
-			} catch (\Throwable) {
-				$groupSize = '';
-			}
-			$out[] = ['gid' => $m->getGid(), 'uid' => $m->getUid(), 'size' => $o, 'group_size' => $groupSize, 'used' => $m->getStorageUsed()];
-		}
-		usort($out, fn ($a, $b) => [$a['gid'], $a['uid']] <=> [$b['gid'], $b['uid']]);
-		return $out;
-	}
-
 	public function deleteGroup(string $callerUid, string $gid): void {
 		$group = $this->getGroupForOwner($callerUid, $gid);
 
