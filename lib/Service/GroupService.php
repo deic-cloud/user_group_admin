@@ -147,6 +147,13 @@ class GroupService {
 	): Group {
 		$group = $this->getGroupForOwner($callerUid, $gid);
 
+		// A size the quota checks cannot read would count as unlimited: refuse it.
+		foreach ([$storageGrant, $storageGrantTotal] as $size) {
+			if ($size !== null && trim($size) !== '' && !preg_match('/^\s*\d+(\.\d+)?\s*[KMGTP]?B?\s*$/i', $size)) {
+				throw new \RuntimeException('Give the size as a number and a unit, e.g. 200 GB or 1.5 TB');
+			}
+		}
+
 		if ($description       !== null) $group->setDescription($description);
 		if ($private           !== null) $group->setPrivate($private);
 		if ($open              !== null) $group->setOpen($open);

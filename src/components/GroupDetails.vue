@@ -136,10 +136,14 @@
 				{{ t('user_group_admin', 'Allocate storage from your own quota to group members.') }}
 			</p>
 			<NcSelect v-model="editStorageGrant"
-				:options="quotaOptions"
-				:input-label="t('user_group_admin', 'Per-member quota')" />
+				:options="grantOptions"
+				:taggable="true"
+				:create-option="sizeOption"
+				:input-label="t('user_group_admin', 'Per-member quota (pick one or type a size, e.g. 200 GB)')" />
 			<NcSelect v-model="editStorageGrantTotal"
-				:options="quotaTotalOptions"
+				:options="grantTotalOptions"
+				:taggable="true"
+				:create-option="sizeOption"
 				:input-label="t('user_group_admin', 'Total quota (all members)')" />
 
 			<h3>{{ t('user_group_admin', 'Home-directory top-up') }}</h3>
@@ -247,6 +251,25 @@ const groupCommitted        = ref('')
 const quotaOptions          = QUOTA_OPTIONS.map(v => ({ id: v, label: v }))
 const quotaTotalOptions     = QUOTA_TOTAL_OPTIONS.map(v => ({ id: v, label: v }))
 
+/**
+ * A size typed into the grant fields ("200 GB", "15tb", "1.5 TB") as an option,
+ * normalised; anything else stays as typed and is refused on Save. Like the user
+ * quota field in Nextcloud's own user management.
+ */
+function sizeOption(typed) {
+	const m = String(typed).trim().match(/^(\d+(?:\.\d+)?)\s*([kmgtp]?)b?$/i)
+	if (!m) {
+		return { id: String(typed).trim(), label: String(typed).trim(), invalid: true }
+	}
+	const v = m[2] ? `${m[1]} ${m[2].toUpperCase()}B` : `${m[1]} B`
+	return { id: v, label: v }
+}
+// The presets, plus the group's current value when it is none of them - so an
+// existing size (e.g. 15 TB from the old service) is shown and kept on Save.
+const withCurrent = (opts, cur) => (cur && cur.id && !opts.some(o => o.id === cur.id)) ? [...opts, cur] : opts
+const grantOptions      = computed(() => withCurrent(quotaOptions, editStorageGrant.value))
+const grantTotalOptions = computed(() => withCurrent(quotaTotalOptions, editStorageGrantTotal.value))
+
 // Active members (excluding external invites and the current user) — candidates
 // to receive ownership.
 const transferOptions = computed(() => members.value
@@ -291,10 +314,11 @@ async function loadGroup() {
 	groupOwnerName.value = g.owner_display_name ?? ''
 	editOpen.value         = !!g.open
 	editPrivate.value      = !!g.private
+	// The group's own value as it is - never "none" for a size that is not a preset.
 	const grantId = g.storage_grant || 'none'
-	editStorageGrant.value = quotaOptions.find(o => o.id === grantId) ?? quotaOptions.at(-1)
+	editStorageGrant.value = quotaOptions.find(o => o.id === grantId) ?? { id: grantId, label: grantId }
 	const totalId = g.storage_grant_total || 'none'
-	editStorageGrantTotal.value = quotaTotalOptions.find(o => o.id === totalId) ?? quotaTotalOptions.at(-1)
+	editStorageGrantTotal.value = quotaTotalOptions.find(o => o.id === totalId) ?? { id: totalId, label: totalId }
 	pendingOwner.value      = g.pending_owner ?? ''
 	groupCommitted.value    = g.storage_grant_total ?? ''
 
@@ -485,6 +509,10 @@ async function leaveGroup() {
 }
 
 async function saveSettings() {
+	if (editStorageGrant.value?.invalid || editStorageGrantTotal.value?.invalid) {
+		showError(t('user_group_admin', 'Give the size as a number and a unit, e.g. 200 GB or 1.5 TB'))
+		return
+	}
 	try {
 		const grantVal      = editStorageGrant.value?.id      ?? editStorageGrant.value
 		const grantTotalVal = editStorageGrantTotal.value?.id ?? editStorageGrantTotal.value
