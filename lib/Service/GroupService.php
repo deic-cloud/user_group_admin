@@ -695,10 +695,12 @@ class GroupService {
 		$member  = $this->groupMapper->findByMember($uid);
 		// Merge, dedup by gid. Skip hidden groups: domain/institution groups
 		// (e.g. dtu.dk, gmail.com) that users are auto-joined to must not clutter
-		// their "My groups" list — same as SAML-provisioned domain groups.
+		// their "My groups" list — same as SAML-provisioned domain groups. Except
+		// for the group's owner, who configures it here (grant, top-up), as on the
+		// old service.
 		$all = [];
 		foreach (array_merge($owned, $member) as $g) {
-			if ($g->getHidden()) {
+			if ($g->getHidden() && $g->getOwner() !== $uid) {
 				continue;
 			}
 			$all[$g->getGid()] = $g;
