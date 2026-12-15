@@ -601,6 +601,11 @@ class GroupService {
 		} catch (DoesNotExistException) {
 			// no local row (already gone / pending elsewhere) — nothing to disable
 		}
+		// As on the old service: an invited person cannot leave the group they were invited to (leaving
+		// would close their account) - like any user, they ask to have it closed, here via the owner.
+		if ($isSelf && !$isOwner && $isCreatingGroup) {
+			throw new \RuntimeException('You were invited to this group, and your account depends on it. To leave it, ask the group owner (' . $owner . ') to remove you.');
+		}
 
 		$this->memberMapper->deleteByGidUid($gid, $targetUid);
 		$user = $this->localUser($targetUid);
