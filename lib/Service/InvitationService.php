@@ -130,8 +130,16 @@ class InvitationService {
 		// Never create a second account for an email that already has one — the
 		// invitee should use "Log in" instead (incl. WAYF/eduGAIN auto-created).
 		$uid = $email;
-		if ($this->userManager->userExists($uid)) {
-			throw new \RuntimeException('An account already uses this email address — please go back and choose "Log in" instead.');
+		// A DISABLED account with exactly this uid is an external whose creating group removed them
+		// (e.g. they moved on to other work): a new invitation brings that same account back - same
+		// files, new password, the inviting group now vouches for it.
+		$reactivate = null;
+		$existingUser = $this->userManager->userExists($uid) ? $this->userManager->get($uid) : null;
+		if ($existingUser !== null) {
+			if ($existingUser->getUID() !== $uid || $existingUser->isEnabled()) {
+				throw new \RuntimeException('An account already uses this email address — please go back and choose "Log in" instead.');
+			}
+			$reactivate = $existingUser;
 		}
 		foreach ($this->userManager->getByEmail($email) as $u) {
 			if ($u->isEnabled()) {
@@ -139,10 +147,18 @@ class InvitationService {
 			}
 		}
 
-		// Create user.
-		$user = $this->userManager->createUser($uid, $password);
-		if ($user === false) {
-			throw new \RuntimeException('Failed to create user account');
+		if ($reactivate !== null) {
+			if (!$reactivate->setPassword($password)) {
+				throw new \RuntimeException('Failed to set the password for the existing account');
+			}
+			$reactivate->setEnabled(true);
+			$user = $reactivate;
+		} else {
+			// Create user.
+			$user = $this->userManager->createUser($uid, $password);
+			if ($user === false) {
+				throw new \RuntimeException('Failed to create user account');
+			}
 		}
 		$user->setEMailAddress($email);
 		if ($displayName !== '') {
@@ -155,7 +171,8 @@ class InvitationService {
 		$group = $this->groupMapper->findByGid($gid);
 		$owner = $group->getOwner();
 		$ownerServer = $this->shardingService->getUserServer($owner);
-		if ($ownerServer !== null) {
+		// A reactivated account keeps its home server: its files are there.
+		if ($ownerServer !== null && $reactivate === null) {
 			$this->shardingService->setUserServer($uid, $ownerServer->getId());
 		}
 
