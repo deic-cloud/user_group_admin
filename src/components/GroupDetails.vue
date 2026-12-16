@@ -44,9 +44,15 @@
 				</div>
 			</div>
 
-			<h3>{{ t('user_group_admin', 'Members') }}</h3>
+			<h3>{{ t('user_group_admin', 'Members') }} <span class="uga-member-count">({{ members.length }})</span></h3>
+			<NcTextField v-if="members.length > PAGE"
+				v-model="memberQuery"
+				class="uga-member-search"
+				:label="t('user_group_admin', 'Search members')"
+				:show-trailing-button="memberQuery !== ''"
+				@trailing-button-click="memberQuery = ''" />
 			<ul class="uga-member-list">
-				<li v-for="m in members" :key="m.uid + m.invitation_email" class="uga-member" :class="{ 'uga-member--pending': m.status !== 1 }">
+				<li v-for="m in pagedMembers" :key="m.uid + m.invitation_email" class="uga-member" :class="{ 'uga-member--pending': m.status !== 1 }">
 					<span class="uga-member__uid">{{ memberLabel(m) }}</span>
 					<span class="uga-member__status">{{ memberStatus(m) }}</span>
 					<div class="uga-member__actions" v-if="isOwner">
@@ -59,6 +65,12 @@
 					</div>
 				</li>
 			</ul>
+			<p v-if="memberQuery && !filteredMembers.length" class="uga-hint">{{ t('user_group_admin', 'No members match.') }}</p>
+			<div v-if="filteredMembers.length > PAGE" class="uga-member-pager">
+				<NcButton size="small" :disabled="memberPage === 0" @click="memberPage--">{{ t('user_group_admin', 'Previous {n}', { n: PAGE }) }}</NcButton>
+				<span>{{ t('user_group_admin', 'Showing {from}–{to} of {total}', { from: memberPage * PAGE + 1, to: Math.min((memberPage + 1) * PAGE, filteredMembers.length), total: filteredMembers.length }) }}</span>
+				<NcButton size="small" :disabled="(memberPage + 1) * PAGE >= filteredMembers.length" @click="memberPage++">{{ t('user_group_admin', 'Next {n}', { n: PAGE }) }}</NcButton>
+			</div>
 
 			<template v-if="isOwner">
 				<h3>{{ t('user_group_admin', 'Add member') }}</h3>
@@ -229,6 +241,19 @@ const QUOTA_OPTIONS       = ['1 GB', '5 GB', '10 GB', '20 GB', '50 GB', '100 GB'
 const QUOTA_TOTAL_OPTIONS = ['10 GB', '50 GB', '100 GB', '250 GB', '500 GB', '1 TB', 'none']
 
 const members               = ref([])
+// Large groups (dtu.dk: 1000+) - the list arrives whole; show it in pages, with a search over all of it.
+const PAGE = 100
+const memberQuery = ref('')
+const memberPage = ref(0)
+const filteredMembers = computed(() => {
+	const q = memberQuery.value.trim().toLowerCase()
+	if (!q) return members.value
+	return members.value.filter(m => [m.uid, m.display_name, m.invitation_email]
+		.some(v => (v || '').toLowerCase().includes(q)))
+})
+const pagedMembers = computed(() => filteredMembers.value.slice(memberPage.value * PAGE, (memberPage.value + 1) * PAGE))
+watch(memberQuery, () => { memberPage.value = 0 })
+watch(() => props.gid, () => { memberQuery.value = ''; memberPage.value = 0 })
 const activeTab             = ref('members')
 const inviteUser            = ref(null)
 const userOptions           = ref([])
@@ -631,6 +656,9 @@ onMounted(() => { loadMembers(); loadGroup(); loadSourceGroups() })
 	border-bottom: 2px solid transparent; color: var(--color-text-maxcontrast); }
 .uga-tabs button.active { color: var(--color-main-text); border-bottom-color: var(--color-primary-element); }
 .uga-member-list { list-style: none; padding: 0; margin: 0 0 16px; }
+.uga-member-count { font-weight: normal; color: var(--color-text-maxcontrast); }
+.uga-member-search { max-width: 360px; margin: 0 0 8px; }
+.uga-member-pager { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; }
 .uga-member { display: flex; align-items: center; gap: 8px; padding: 6px 0;
 	border-bottom: 1px solid var(--color-border-dark); }
 .uga-member__uid { flex: 1; }

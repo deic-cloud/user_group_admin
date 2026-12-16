@@ -720,6 +720,11 @@ class GroupService {
 		return array_values($all);
 	}
 
+	/** @return array<string,int> gid => accepted members (one query for all) */
+	public function memberCounts(array $gids): array {
+		return $this->memberMapper->countAcceptedByGids($gids);
+	}
+
 	/** @return GroupMember[] */
 	public function listMembers(string $gid): array {
 		return $this->memberMapper->findByGid($gid);

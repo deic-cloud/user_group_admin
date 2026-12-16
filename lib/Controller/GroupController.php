@@ -62,7 +62,9 @@ class GroupController extends OCSController {
 	#[NoAdminRequired]
 	public function listGroups(): DataResponse {
 		$groups = $this->groupService->listGroupsForUser($this->uid());
-		return $this->ok(array_map(fn ($g) => $this->withOwnerName($g->toArray()), $groups));
+		$counts = $this->groupService->memberCounts(array_map(fn ($g) => $g->getGid(), $groups));
+		return $this->ok(array_map(fn ($g) => $this->withOwnerName($g->toArray())
+			+ ['member_count' => $counts[$g->getGid()] ?? 0], $groups));
 	}
 
 	#[NoAdminRequired]

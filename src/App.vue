@@ -34,6 +34,9 @@
 					:title="g.description || g.gid"
 					:active="selectedGid === g.gid"
 					@click="select(g.gid)">
+					<template #counter>
+						<NcCounterBubble :count="g.member_count || 0" :title="t('user_group_admin', '{n} members', { n: g.member_count || 0 })" />
+					</template>
 					<template #actions>
 						<NcActionButton v-if="g.owner !== currentUser" @click="leave(g.gid)">
 							<template #icon><ExitIcon :size="20" /></template>
@@ -108,6 +111,7 @@ import axios from '@nextcloud/axios'
 import { t } from '@nextcloud/l10n'
 import { showError } from '@nextcloud/dialogs'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'

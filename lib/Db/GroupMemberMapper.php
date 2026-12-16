@@ -102,6 +102,31 @@ class GroupMemberMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/**
+	 * Accepted members per group, for many groups in one query.
+	 * @param string[] $gids
+	 * @return array<string,int> gid => count (groups without members are absent)
+	 */
+	public function countAcceptedByGids(array $gids): array {
+		if ($gids === []) {
+			return [];
+		}
+		$counts = [];
+		foreach (array_chunk(array_values(array_unique($gids)), 500) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('gid')->selectAlias($qb->func()->count('id'), 'n')->from($this->getTableName())
+			   ->where($qb->expr()->in('gid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)))
+			   ->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(GroupMember::STATUS_ACCEPTED, IQueryBuilder::PARAM_INT)))
+			   ->groupBy('gid');
+			$res = $qb->executeQuery();
+			while ($row = $res->fetch()) {
+				$counts[(string)$row['gid']] = (int)$row['n'];
+			}
+			$res->closeCursor();
+		}
+		return $counts;
+	}
+
 	public function isMember(string $gid, string $uid): bool {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')->from($this->getTableName())
