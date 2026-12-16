@@ -27,11 +27,13 @@ use OCP\AppFramework\Http\Response;
 class SponsoredShareFilterMiddleware extends Middleware {
 	public function afterController(Controller $controller, string $methodName, Response $response): Response {
 		if (!($controller instanceof \OCA\Files_Sharing\Controller\ShareAPIController)
-			|| !($response instanceof DataResponse)
 			|| !in_array($methodName, ['getShares', 'getInheritedShares'], true)) {
 			return $response;
 		}
-		$data = $response->getData();
+		// Depending on the order of the middlewares, the OCS middleware may already have wrapped the
+		// controller's DataResponse into an OCS response (OC\AppFramework\OCS\BaseResponse) - then the
+		// data sits in its protected 'data' property. Handle both, or nothing is filtered (as on lab, 12/2026).
+		$data = self::getData($response);
 		if (!is_array($data)) {
 			return $response;
 		}
@@ -51,8 +53,26 @@ class SponsoredShareFilterMiddleware extends Middleware {
 			return true;
 		}));
 		if (count($filtered) !== count($data)) {
-			$response->setData($filtered);
+			self::setData($response, $filtered);
 		}
 		return $response;
+	}
+
+	private static function getData(Response $response): mixed {
+		if ($response instanceof DataResponse) {
+			return $response->getData();
+		}
+		if (is_a($response, 'OC\\AppFramework\\OCS\\BaseResponse')) {
+			return (new \ReflectionProperty('OC\\AppFramework\\OCS\\BaseResponse', 'data'))->getValue($response);
+		}
+		return null;
+	}
+
+	private static function setData(Response $response, array $data): void {
+		if ($response instanceof DataResponse) {
+			$response->setData($data);
+			return;
+		}
+		(new \ReflectionProperty('OC\\AppFramework\\OCS\\BaseResponse', 'data'))->setValue($response, $data);
 	}
 }
