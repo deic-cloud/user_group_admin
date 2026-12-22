@@ -15,7 +15,7 @@ Let users create and manage their own Nextcloud groups, with optional storage gr
 - Allocate a **storage grant** from their own quota to the group — usage consumed by the grant is billed to the group owner, not the members
 - Cross-silo sync: group and membership changes are propagated to all registered silos by the app's own `GroupSyncService` (authenticated with the `files_sharding` shared secret)
 
-In a ScienceData sharded deployment the master holds the authoritative group registry; silo nodes mirror it so that group membership is available locally for DAV and sharing operations.
+In a sharded deployment (files_sharding) the master holds the authoritative group registry; silo nodes mirror it so that group membership is available locally for DAV and sharing operations.
 
 ## Requirements
 
@@ -42,7 +42,7 @@ Group owners add **existing Nextcloud users** by username. The invitee sees a pe
 
 ### External collaborators (email invitations)
 
-Seamless collaboration with people outside the platform is ScienceData's most-used and most-defining feature. A group owner can invite **anyone by email address** — whether or not they already have an account here.
+Seamless collaboration with people outside the platform is often the most-used feature of a research data service. A group owner can invite **anyone by email address** — whether or not they already have an account here.
 
 - **Invite.** In the group's *Add member* box the owner types an email and clicks *Invite via email*. A pending membership is created with **`uid` = the email address** — so a group can hold any number of pending email invitations at once — and an email with accept / decline links is sent. Pending invitations appear in the member list marked *"Email invitation sent"*, and the owner can cancel any single one.
 - **Accept — two paths, chosen automatically by whether the email already belongs to an account:**
@@ -209,4 +209,4 @@ Deploy the whole app dir (including the committed `js/`); there is **no `/dist/`
 
 ### Domain grouping (SAML)
 
-On login, `EnsureDomainGroupListener` ensures a **hidden** group named after the user's home organisation (the domain part of the `user@homeorg` UID — our SAML `uid_mapping` is eppn, matching the old `schacHomeOrganization`) exists and the user is a member. This gives `files_accounting`'s per-domain billing rollup something to group on, and ports the old ScienceData user_saml behaviour without patching user_saml. The group carries the `HIDDEN_OWNER` sentinel until an admin assigns the institution's real owner at onboarding; ownerless hidden groups are never billed. Bare (non-`@`) UIDs — local accounts — are skipped.
+On login, `EnsureDomainGroupListener` ensures a **hidden** group named after the user's home organisation (the domain part of the `user@homeorg` UID — our SAML `uid_mapping` is eppn, matching the old `schacHomeOrganization`) exists and the user is a member. This gives `files_accounting`'s per-domain billing rollup something to group on, and ports the old (ownCloud 7) user_saml behaviour without patching user_saml. The group carries the `HIDDEN_OWNER` sentinel until an admin assigns the institution's real owner at onboarding; ownerless hidden groups are never billed. Bare (non-`@`) UIDs — local accounts — are skipped.
