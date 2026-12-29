@@ -418,7 +418,7 @@ function syntheticId(path) {
 	return 2 ** 52 + h
 }
 
-function resultToSponsoredNode(node, displayname) {
+function resultToSponsoredNode(node) {
 	const props = node.props ?? {}
 	const mtime = new Date(Date.parse(node.lastmod))
 	const data = {
@@ -431,9 +431,6 @@ function resultToSponsoredNode(node, displayname) {
 		owner:       getCurrentUser()?.uid ?? null,
 		root:        '/',
 		attributes:  { ...node, ...props },
-	}
-	if (displayname) {
-		data.attributes.displayname = displayname
 	}
 	delete data.attributes.props
 	return node.type === 'file'
@@ -452,23 +449,10 @@ async function getSponsoredContents(path, options) {
 	})).data
 	const all      = await list(davPath)
 	const rootItem = all.find(f => f.filename === davPath || f.filename === '/') ?? all[0]
-	if (davPath !== '/') {
-		return {
-			folder:   resultToSponsoredNode(rootItem),
-			contents: all.filter(f => f !== rootItem).map(f => resultToSponsoredNode(f)),
-		}
+	return {
+		folder:   resultToSponsoredNode(rootItem),
+		contents: all.filter(f => f !== rootItem).map(f => resultToSponsoredNode(f)),
 	}
-	// Top level: the members' folders of all sponsored groups side by side, each
-	// shown as "group (member)" - as on the old service - instead of one folder
-	// per group to open first.
-	const contents = []
-	for (const g of all.filter(f => f !== rootItem && f.type === 'directory')) {
-		const members = await list(g.filename)
-		for (const m of members.filter(f => f.filename !== g.filename && f.type === 'directory')) {
-			contents.push(resultToSponsoredNode(m, g.basename + ' (' + m.basename + ')'))
-		}
-	}
-	return { folder: resultToSponsoredNode(rootItem), contents }
 }
 
 // Actions of other apps that cannot work on these read-only overview nodes (the
