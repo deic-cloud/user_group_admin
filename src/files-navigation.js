@@ -1,7 +1,7 @@
 /* global OC */
 import axios from '@nextcloud/axios'
 import { getCurrentUser } from '@nextcloud/auth'
-import { DefaultType, File, FileListFilter, Folder, Permission, getNavigation, registerFileAction, registerFileListFilter, View } from '@nextcloud/files'
+import { DefaultType, File, FileListFilter, Folder, Permission, getFileActions, getNavigation, registerFileAction, registerFileListFilter, View } from '@nextcloud/files'
 import { getDefaultPropfind, parsePermissions } from '@nextcloud/files/dav'
 import { t } from '@nextcloud/l10n'
 import { createClient } from 'webdav'
@@ -407,11 +407,22 @@ function sponsoredBase() {
 	return window.location.origin + (OC.webroot || '') + '/remote.php/sponsoredfolders'
 }
 
-function resultToSponsoredNode(node) {
+// The Files app only accepts a non-root folder that has a file id. The group
+// level of this tree is synthetic (no file id), so give such folders a stable
+// made-up id derived from their path, far above real file ids.
+function syntheticId(path) {
+	let h = 0
+	for (const c of path) {
+		h = (Math.imul(h, 31) + c.codePointAt(0)) >>> 0
+	}
+	return 2 ** 52 + h
+}
+
+function resultToSponsoredNode(node, displayname) {
 	const props = node.props ?? {}
 	const mtime = new Date(Date.parse(node.lastmod))
 	const data = {
-		id:          props.fileid ? Number(props.fileid) : 0,
+		id:          props.fileid ? Number(props.fileid) : (node.type === 'file' ? 0 : syntheticId(node.filename)),
 		source:      sponsoredBase() + node.filename,
 		mtime:       !isNaN(mtime.getTime()) && mtime.getTime() !== 0 ? mtime : undefined,
 		mime:        node.mime || 'application/octet-stream',
@@ -421,6 +432,9 @@ function resultToSponsoredNode(node) {
 		root:        '/',
 		attributes:  { ...node, ...props },
 	}
+	if (displayname) {
+		data.attributes.displayname = displayname
+	}
 	delete data.attributes.props
 	return node.type === 'file'
 		? new File(data, /remote\.php\/sponsoredfolders/)
@@ -428,18 +442,54 @@ function resultToSponsoredNode(node) {
 }
 
 async function getSponsoredContents(path, options) {
+	guardForeignActions()
 	const client  = createClient(sponsoredBase(), { headers: { requesttoken: OC.requestToken } })
 	const davPath = (!path || path === '/') ? '/' : path
-	const resp = await client.getDirectoryContents(davPath, {
+	const list = async (p) => (await client.getDirectoryContents(p, {
 		details:     true,
 		includeSelf: true,
 		signal:      options?.signal,
-	})
-	const all      = resp.data
+	})).data
+	const all      = await list(davPath)
 	const rootItem = all.find(f => f.filename === davPath || f.filename === '/') ?? all[0]
-	return {
-		folder:   resultToSponsoredNode(rootItem),
-		contents: all.filter(f => f !== rootItem).map(resultToSponsoredNode),
+	if (davPath !== '/') {
+		return {
+			folder:   resultToSponsoredNode(rootItem),
+			contents: all.filter(f => f !== rootItem).map(f => resultToSponsoredNode(f)),
+		}
+	}
+	// Top level: the members' folders of all sponsored groups side by side, each
+	// shown as "group (member)" - as on the old service - instead of one folder
+	// per group to open first.
+	const contents = []
+	for (const g of all.filter(f => f !== rootItem && f.type === 'directory')) {
+		const members = await list(g.filename)
+		for (const m of members.filter(f => f.filename !== g.filename && f.type === 'directory')) {
+			contents.push(resultToSponsoredNode(m, g.basename + ' (' + m.basename + ')'))
+		}
+	}
+	return { folder: resultToSponsoredNode(rootItem), contents }
+}
+
+// Actions of other apps that cannot work on these read-only overview nodes (the
+// node's owner is not the member who owns the file): hide them here instead of
+// letting them fail with a generic error.
+const FOREIGN_ACTIONS_HIDDEN_IN_SPONSORED = ['dicomviewer']
+function guardForeignActions() {
+	try {
+		for (const action of getFileActions()) {
+			if (!FOREIGN_ACTIONS_HIDDEN_IN_SPONSORED.includes(action.id) || action.__ugaGuarded) {
+				continue
+			}
+			const enabled = action.enabled
+			action.enabled = (ctx) => (ctx?.view?.id === SPONSORED_ID
+				|| (ctx?.nodes ?? []).some(n => !n.fileid || n.fileid >= 2 ** 52))
+				? false
+				: (enabled ? enabled.call(action, ctx) : true)
+			action.__ugaGuarded = true
+		}
+	} catch (e) {
+		console.error('[user_group_admin] Failed to guard file actions', e)
 	}
 }
 
@@ -458,9 +508,7 @@ try {
 			&& !nodes[0].fileid,
 		exec: async ({ nodes }) => {
 			if (window.OCP?.Files?.Router) {
-				const dir = new URLSearchParams(window.location.search).get('dir') || '/'
-				const next = (dir === '/' ? '' : dir) + '/' + nodes[0].basename
-				window.OCP.Files.Router.goToRoute(null, { view: SPONSORED_ID }, { dir: next })
+				window.OCP.Files.Router.goToRoute(null, { view: SPONSORED_ID }, { dir: nodes[0].path })
 			}
 			return null
 		},
