@@ -501,29 +501,57 @@ try {
 	console.error('[user_group_admin] Failed to register sponsored open action', e)
 }
 
-;(async () => {
-	try {
-		const client = createClient(sponsoredBase(), { headers: { requesttoken: OC.requestToken } })
-		const roots = await client.getDirectoryContents('/', { details: true })
-		if (!(roots.data ?? []).length) {
-			return // sponsors nothing — no sidebar item
+;(() => {
+	// Registered synchronously when the last visit found sponsored folders (cached
+	// in localStorage), like the grant views: on a reload of this view's address
+	// the Files app looks the view up at once, and a view that only appears after
+	// the probe below leaves it without a current view ("m.value is undefined" in
+	// FilesNavigationListItem). The probe then adds or removes the entry.
+	const CACHE_KEY = 'uga_sponsors_v1'
+	const view = new View({
+		id:            SPONSORED_ID,
+		name:          t('user_group_admin', 'Sponsored folders'),
+		caption:       t('user_group_admin', 'Grant folders you sponsor (read-only)'),
+		// only registered when something is sponsored: an empty listing is a
+		// member's (sub)folder, never the view itself
+		emptyTitle:    t('user_group_admin', 'No files'),
+		emptyCaption:  t('user_group_admin', 'This folder is empty.'),
+		icon:          BinocularsSvg,
+		order:         50,
+		parent:        'shareoverview', // files_sharing's Shares section (sharesViewId)
+		getContents:   getSponsoredContents,
+	})
+	let registered = false
+	const register = () => {
+		if (!registered) {
+			Navigation.register(view)
+			registered = true
 		}
-		Navigation.register(new View({
-			id:            SPONSORED_ID,
-			name:          t('user_group_admin', 'Sponsored folders'),
-			caption:       t('user_group_admin', 'Grant folders you sponsor (read-only)'),
-			// only registered when something is sponsored: an empty listing is a
-			// member's (sub)folder, never the view itself
-			emptyTitle:    t('user_group_admin', 'No files'),
-			emptyCaption:  t('user_group_admin', 'This folder is empty.'),
-			icon:          BinocularsSvg,
-			order:         50,
-			parent:        'shareoverview', // files_sharing's Shares section (sharesViewId)
-			getContents:   getSponsoredContents,
-		}))
-	} catch (e) {
-		console.error('[user_group_admin] Failed to probe sponsored folders', e)
 	}
+	try {
+		if (localStorage.getItem(CACHE_KEY) === '1') {
+			register()
+		}
+	} catch (e) { /* no storage: wait for the probe */ }
+
+	;(async () => {
+		try {
+			const client = createClient(sponsoredBase(), { headers: { requesttoken: OC.requestToken } })
+			const roots = await client.getDirectoryContents('/', { details: true })
+			const sponsors = (roots.data ?? []).length > 0
+			try {
+				localStorage.setItem(CACHE_KEY, sponsors ? '1' : '0')
+			} catch (e) { /* ignore */ }
+			if (sponsors) {
+				register()
+			} else if (registered) {
+				Navigation.remove(SPONSORED_ID)
+				registered = false
+			}
+		} catch (e) {
+			console.error('[user_group_admin] Failed to probe sponsored folders', e)
+		}
+	})()
 })()
 
 // Load grant groups from API, refresh cache, and register any newly added groups
