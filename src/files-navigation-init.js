@@ -25,7 +25,7 @@
 		try {
 			var u = new URL(url, window.location.origin)
 			var dir = u.searchParams.get('dir') || ''
-			var grant = /\/apps\/files\/uga-grant/.test(u.pathname)
+			var grant = /\/apps\/files\/uga-(grant|sponsored)/.test(u.pathname)
 				|| /^\/(?:\.uga_grants|Grants)(\/|$)/.test(dir)
 			var m = u.pathname.match(/^(.*\/apps\/files\/[^/]+)\/\d+$/)
 			if (grant && m) {
@@ -47,6 +47,13 @@
 	try {
 		var path = window.location.pathname
 		var dir = new URLSearchParams(window.location.search).get('dir') || '/'
+		// Sponsored folders: the same crash on reload (the view is registered by
+		// files-navigation.js, after the first render). Park it the same way.
+		if (/\/apps\/files\/uga-sponsored(\/|$)/.test(path)) {
+			sessionStorage.setItem('__uga_pending', JSON.stringify({ view: 'uga-sponsored', dir: dir.replace(/\/+$/, '') || '/' }))
+			history.replaceState(null, '', path.replace(/\/apps\/files\/[^?#]*/, '/apps/files/files'))
+			return
+		}
 		var grantView = path.match(/\/apps\/files\/(uga-grant[^/?#]*)/)
 		var rawDir = dir.match(/^\/(?:\.uga_grants|Grants)\/?(.*)$/)
 		if (!grantView && !rawDir) return

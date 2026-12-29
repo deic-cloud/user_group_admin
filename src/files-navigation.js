@@ -341,10 +341,13 @@ try {
 	const raw = sessionStorage.getItem('__uga_pending')
 	if (!raw) return
 	let targetDir
+	let targetView = PARENT_ID
 	try {
 		const { view, dir } = JSON.parse(raw)
 		targetDir = dir
-		if (view !== PARENT_ID) {
+		if (view === 'uga-sponsored') {
+			targetView = view
+		} else if (view !== PARENT_ID) {
 			// uga-grant-{gid} → convert to parent view path /{gid}/{subpath}
 			const gid = view.replace(/^uga-grant-/, '')
 			targetDir = dir === '/' ? '/' + gid : '/' + gid + dir
@@ -357,13 +360,16 @@ try {
 	// ~3s) so the restore reliably fires instead of silently dropping — that
 	// drop was what left the raw '.uga_grants' breadcrumb visible.
 	let tries = 0
+	// The sponsored view appears only once registered (cached flag or probe).
+	const viewReady = () => targetView === PARENT_ID
+		|| (getNavigation().views ?? []).some(v => v.id === targetView)
 	const tick = () => {
-		if (window.OCP?.Files?.Router) {
+		if (window.OCP?.Files?.Router && viewReady()) {
 			sessionStorage.removeItem('__uga_pending')
 			try {
-				window.OCP.Files.Router.goToRoute(null, { view: PARENT_ID }, { dir: targetDir })
+				window.OCP.Files.Router.goToRoute(null, { view: targetView }, { dir: targetDir })
 			} catch (e) { /* ignore */ }
-		} else if (tries++ < 30) {
+		} else if (tries++ < 50) {
 			setTimeout(tick, 100)
 		} else {
 			sessionStorage.removeItem('__uga_pending')
